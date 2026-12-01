@@ -1,21 +1,29 @@
-
 #ifndef MENU_H
 #define MENU_H
 
 #include <SFML/Graphics.hpp>
+#include "UIHelper.h"
 
 class Menu
 {
 private:
-    sf::RectangleShape playButton;
-    sf::RectangleShape exitButton;
+    sf::Font& font;
 
-    sf::Text titleText;
-    sf::Text playText;
-    sf::Text exitText;
+    sf::FloatRect modeBounds[4];
+    sf::FloatRect playBounds;
+    sf::FloatRect exitBounds;
+
+    GameMode selectedMode;
+
+    bool playHovered;
+    bool exitHovered;
+    int hoveredMode;
+
+    void drawModeList(sf::RenderWindow& window);
+    void drawRuleSummary(sf::RenderWindow& window);
 
 public:
-    Menu(sf::Font& font);
+    Menu(sf::Font& gameFont);
 
     void draw(
         sf::RenderWindow& window,
@@ -23,9 +31,9 @@ public:
     );
 
     int handleClick(sf::Vector2f mousePosition);
-
     void updateHover(sf::Vector2f mousePosition);
+
+    GameMode getSelectedMode() const;
 };
 
 #endif
-
