@@ -24,8 +24,19 @@ Game::Game()
 
     scores[0] = 0;
     scores[1] = 0;
+    shotsTaken[0] = 0;
+    shotsTaken[1] = 0;
+    ballsPocketed[0] = 0;
+    ballsPocketed[1] = 0;
+    foulsCommitted[0] = 0;
+    foulsCommitted[1] = 0;
     currentPlayer = 0;
     winner = -1;
+
+    totalWins[0] = 0;
+    totalWins[1] = 0;
+    totalDraws = 0;
+    showScoreboard = false;
 
     playerGroup[0] = 0;
     playerGroup[1] = 0;
@@ -37,8 +48,10 @@ Game::Game()
     calledPocket = -1;
     tenBallPocketIndex = -1;
 
-    playAgainBounds = sf::FloatRect(310.f, 434.f, 180.f, 48.f);
-    backMenuBounds = sf::FloatRect(510.f, 434.f, 180.f, 48.f);
+    playAgainBounds = sf::FloatRect(256.f, 496.f, 154.f, 44.f);
+    scoreboardBtnBounds = sf::FloatRect(423.f, 496.f, 154.f, 44.f);
+    backMenuBounds = sf::FloatRect(590.f, 496.f, 154.f, 44.f);
+    closeScoreboardBounds = sf::FloatRect(425.f, 524.f, 150.f, 42.f);
 
     window.setFramerateLimit(60);
 
@@ -83,6 +96,14 @@ void Game::processInput()
             window.close();
         }
 
+        if (event.type == sf::Event::KeyPressed &&
+            event.key.code == sf::Keyboard::Tab)
+        {
+            showScoreboard = !showScoreboard;
+            if (showScoreboard) aiming = false;
+            continue;
+        }
+
         if (event.type == sf::Event::MouseButtonPressed &&
             event.mouseButton.button == sf::Mouse::Left)
         {
@@ -90,6 +111,15 @@ void Game::processInput()
                 window.mapPixelToCoords(
                     sf::Mouse::getPosition(window)
                 );
+
+            if (showScoreboard)
+            {
+                if (closeScoreboardBounds.contains(mousePosition))
+                {
+                    showScoreboard = false;
+                }
+                continue;
+            }
 
             if (state == MENU)
             {
@@ -104,12 +134,20 @@ void Game::processInput()
                 {
                     window.close();
                 }
+                else if (result == 3)
+                {
+                    showScoreboard = true;
+                }
             }
             else if (state == GAME_OVER)
             {
                 if (playAgainBounds.contains(mousePosition))
                 {
                     resetGame();
+                }
+                else if (scoreboardBtnBounds.contains(mousePosition))
+                {
+                    showScoreboard = true;
                 }
                 else if (backMenuBounds.contains(mousePosition))
                 {
@@ -205,6 +243,7 @@ void Game::processInput()
                         (dy / distance) * power
                     );
 
+                    shotsTaken[currentPlayer]++;
                     shotInProgress = true;
                     foulThisTurn = false;
                     firstHitBallNumber = 0;
@@ -226,7 +265,11 @@ void Game::processInput()
         if (event.type == sf::Event::KeyPressed &&
             event.key.code == sf::Keyboard::Escape)
         {
-            if (state == PLAYING || state == GAME_OVER)
+            if (showScoreboard)
+            {
+                showScoreboard = false;
+            }
+            else if (state == PLAYING || state == GAME_OVER)
             {
                 state = MENU;
                 aiming = false;
@@ -556,6 +599,37 @@ void Game::spotBall(int ballNumber)
     balls.push_back(Ball(spotX, spotY, radius, ballNumber));
 }
 
+void Game::recordMatchResult(int matchWinner, const std::string& reason)
+{
+    winner = matchWinner;
+    winReason = reason;
+    state = GAME_OVER;
+
+    MatchRecord rec;
+    rec.mode = getModeName();
+    rec.scoreP1 = scores[0];
+    rec.scoreP2 = scores[1];
+    rec.reason = reason;
+
+    if (matchWinner == 0)
+    {
+        totalWins[0]++;
+        rec.winnerLabel = "Player 1";
+    }
+    else if (matchWinner == 1)
+    {
+        totalWins[1]++;
+        rec.winnerLabel = "Player 2";
+    }
+    else
+    {
+        totalDraws++;
+        rec.winnerLabel = "Draw";
+    }
+
+    matchHistory.push_back(rec);
+}
+
 void Game::finishTurn()
 {
     if (currentMode == MODE_8BALL)
@@ -632,19 +706,20 @@ void Game::finishTurn8Ball()
     // Penentuan menang/kalah jika bola 8 masuk
     if (eightPocketed)
     {
+        if (foulThisTurn) foulsCommitted[currentPlayer]++;
+
         if (!foulThisTurn && !isBreakShot && groupClearedAtShotStart)
         {
-            winner = currentPlayer;
-            winReason = "Legally pocketed the 8-Ball!";
+            ballsPocketed[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
+            recordMatchResult(currentPlayer, "Legally pocketed the 8-Ball!");
         }
         else
         {
-            winner = 1 - currentPlayer;
-            winReason = foulThisTurn
+            std::string reason = foulThisTurn
                 ? "Opponent fouled on the 8-Ball!"
                 : "Opponent pocketed the 8-Ball too early!";
+            recordMatchResult(1 - currentPlayer, reason);
         }
-        state = GAME_OVER;
         return;
     }
 
@@ -702,12 +777,17 @@ void Game::finishTurn8Ball()
 
     if (foulThisTurn)
     {
+        foulsCommitted[currentPlayer]++;
         placingCueBall = true;
         currentPlayer = 1 - currentPlayer;
     }
-    else if (!pocketedOwnBall)
+    else
     {
-        currentPlayer = 1 - currentPlayer;
+        ballsPocketed[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
+        if (!pocketedOwnBall)
+        {
+            currentPlayer = 1 - currentPlayer;
+        }
     }
 }
 
@@ -731,10 +811,10 @@ void Game::finishTurn9Ball()
     {
         if (!foulThisTurn)
         {
-            scores[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
-            winner = currentPlayer;
-            winReason = "Legally pocketed the 9-Ball!";
-            state = GAME_OVER;
+            int count = static_cast<int>(pocketedThisTurn.size());
+            scores[currentPlayer] += count;
+            ballsPocketed[currentPlayer] += count;
+            recordMatchResult(currentPlayer, "Legally pocketed the 9-Ball!");
             return;
         }
         else
@@ -747,11 +827,17 @@ void Game::finishTurn9Ball()
 
     if (!foulThisTurn && !pocketedThisTurn.empty())
     {
-        scores[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
+        int count = static_cast<int>(pocketedThisTurn.size());
+        scores[currentPlayer] += count;
+        ballsPocketed[currentPlayer] += count;
     }
     else
     {
-        if (foulThisTurn) placingCueBall = true;
+        if (foulThisTurn)
+        {
+            foulsCommitted[currentPlayer]++;
+            placingCueBall = true;
+        }
         currentPlayer = 1 - currentPlayer;
     }
 }
@@ -794,21 +880,27 @@ void Game::finishTurn10Ball()
         }
         else
         {
-            scores[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
-            winner = currentPlayer;
-            winReason = "Legally pocketed the 10-Ball!";
-            state = GAME_OVER;
+            int count = static_cast<int>(pocketedThisTurn.size());
+            scores[currentPlayer] += count;
+            ballsPocketed[currentPlayer] += count;
+            recordMatchResult(currentPlayer, "Legally pocketed the 10-Ball!");
             return;
         }
     }
 
     if (!foulThisTurn && !pocketedThisTurn.empty())
     {
-        scores[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
+        int count = static_cast<int>(pocketedThisTurn.size());
+        scores[currentPlayer] += count;
+        ballsPocketed[currentPlayer] += count;
     }
     else
     {
-        if (foulThisTurn) placingCueBall = true;
+        if (foulThisTurn)
+        {
+            foulsCommitted[currentPlayer]++;
+            placingCueBall = true;
+        }
         currentPlayer = 1 - currentPlayer;
     }
 }
@@ -831,6 +923,7 @@ void Game::finishTurn15Ball()
             gained += pocketedThisTurn[i];
         }
         scores[currentPlayer] += gained;
+        ballsPocketed[currentPlayer] += static_cast<int>(pocketedThisTurn.size());
 
         std::stringstream ss;
         ss << "Player " << (currentPlayer + 1) << " +" << gained << " pts!";
@@ -839,15 +932,17 @@ void Game::finishTurn15Ball()
         // Pemain pertama mencapai 61 poin menang
         if (scores[currentPlayer] >= 61)
         {
-            winner = currentPlayer;
-            winReason = "Reached 61+ Rotation points!";
-            state = GAME_OVER;
+            recordMatchResult(currentPlayer, "Reached 61+ Rotation points!");
             return;
         }
     }
     else
     {
-        if (foulThisTurn) placingCueBall = true;
+        if (foulThisTurn)
+        {
+            foulsCommitted[currentPlayer]++;
+            placingCueBall = true;
+        }
         currentPlayer = 1 - currentPlayer;
     }
 
@@ -856,20 +951,16 @@ void Game::finishTurn15Ball()
     {
         if (scores[0] > scores[1])
         {
-            winner = 0;
-            winReason = "Higher total Rotation points!";
+            recordMatchResult(0, "Higher total Rotation points!");
         }
         else if (scores[1] > scores[0])
         {
-            winner = 1;
-            winReason = "Higher total Rotation points!";
+            recordMatchResult(1, "Higher total Rotation points!");
         }
         else
         {
-            winner = 2;
-            winReason = "Equal Rotation points!";
+            recordMatchResult(2, "Equal Rotation points!");
         }
-        state = GAME_OVER;
     }
 }
 
@@ -1205,8 +1296,8 @@ void Game::drawHUD()
     window.draw(bottomDivider);
 
     std::string hintStr = (currentMode == MODE_10BALL)
-        ? "Drag: Aim & Shoot   |   Click Pocket: Call Shot   |   R: Restart   |   ESC: Menu"
-        : "Drag: Aim & Shoot   |   R: Restart   |   ESC: Menu";
+        ? "Drag: Shoot  |  Click Pocket: Call  |  TAB: Scoreboard  |  R: Restart  |  ESC: Menu"
+        : "Drag: Aim & Shoot   |   TAB: Scoreboard   |   R: Restart   |   ESC: Menu";
 
     sf::Text hintText;
     hintText.setFont(font);
@@ -1500,12 +1591,13 @@ void Game::drawGameOverOverlay()
     );
 
     sf::RectangleShape dim(sf::Vector2f(1000.f, 700.f));
-    dim.setFillColor(sf::Color(12, 11, 10, 195));
+    dim.setFillColor(sf::Color(12, 11, 10, 198));
     window.draw(dim);
 
+    // Kartu pesan akhir bergaya matte clubhouse
     UI::drawRoundedRect(
         window,
-        262.f, 182.f, 476.f, 326.f, 10.f,
+        220.f, 130.f, 560.f, 440.f, 10.f,
         sf::Color(30, 28, 26),
         1.5f,
         sf::Color(198, 162, 92)
@@ -1513,11 +1605,11 @@ void Game::drawGameOverOverlay()
 
     sf::Text header;
     header.setFont(font);
-    header.setString(getModeName() + "  -  FINAL");
+    header.setString(getModeName() + "  -  FINAL RESULT");
     header.setCharacterSize(12);
     header.setStyle(sf::Text::Bold);
     header.setFillColor(sf::Color(198, 162, 92));
-    UI::centerText(header, 500.f, 212.f);
+    UI::centerText(header, 500.f, 160.f);
     window.draw(header);
 
     sf::Text result;
@@ -1530,70 +1622,128 @@ void Game::drawGameOverOverlay()
     else if (winner == 1) result.setString("Player 2 Wins");
     else result.setString("Draw Match");
 
-    UI::centerText(result, 500.f, 256.f);
+    UI::centerText(result, 500.f, 200.f);
     window.draw(result);
 
     sf::Text reasonText;
     reasonText.setFont(font);
     reasonText.setString(winReason);
     reasonText.setCharacterSize(14);
-    reasonText.setFillColor(sf::Color(162, 156, 146));
-    UI::centerText(reasonText, 500.f, 290.f);
+    reasonText.setFillColor(sf::Color(168, 162, 152));
+    UI::centerText(reasonText, 500.f, 234.f);
     window.draw(reasonText);
 
-    // Kotak skor P1 vs P2
+    // Ringkasan seri sesi saat ini
+    std::stringstream series;
+    series << "Session Series:   Player 1 (" << totalWins[0]
+           << ")  -  (" << totalWins[1] << ") Player 2";
+    sf::Text seriesText;
+    seriesText.setFont(font);
+    seriesText.setString(series.str());
+    seriesText.setCharacterSize(12);
+    seriesText.setStyle(sf::Text::Bold);
+    seriesText.setFillColor(sf::Color(198, 162, 92));
+    UI::centerText(seriesText, 500.f, 262.f);
+    window.draw(seriesText);
+
+    // Tabel statistik pertandingan (Score, Balls Pocketed, Shots, Fouls)
+    float tableX = 256.f;
+    float tableY = 286.f;
+    float tableW = 488.f;
+    float tableH = 184.f;
+
     UI::drawRoundedRect(
-        window, 310.f, 324.f, 175.f, 76.f, 8.f,
-        sf::Color(38, 36, 33),
+        window,
+        tableX, tableY, tableW, tableH, 8.f,
+        sf::Color(36, 34, 31),
         1.f,
-        winner == 0 ? sf::Color(208, 170, 92) : sf::Color(60, 56, 52)
-    );
-    UI::drawRoundedRect(
-        window, 515.f, 324.f, 175.f, 76.f, 8.f,
-        sf::Color(38, 36, 33),
-        1.f,
-        winner == 1 ? sf::Color(112, 172, 216) : sf::Color(60, 56, 52)
+        sf::Color(56, 53, 49)
     );
 
-    sf::Text p1Title;
-    p1Title.setFont(font);
-    p1Title.setString("Player 1");
-    p1Title.setCharacterSize(12);
-    p1Title.setFillColor(sf::Color(156, 150, 142));
-    UI::centerText(p1Title, 397.5f, 344.f);
-    window.draw(p1Title);
+    // Header kolom tabel statistik
+    sf::Text colMetric;
+    colMetric.setFont(font);
+    colMetric.setString("MATCH STATS");
+    colMetric.setCharacterSize(11);
+    colMetric.setStyle(sf::Text::Bold);
+    colMetric.setFillColor(sf::Color(145, 140, 132));
+    colMetric.setPosition(tableX + 20.f, tableY + 12.f);
+    window.draw(colMetric);
 
-    std::stringstream ss1;
-    ss1 << scores[0];
-    sf::Text p1Val;
-    p1Val.setFont(font);
-    p1Val.setString(ss1.str());
-    p1Val.setCharacterSize(26);
-    p1Val.setStyle(sf::Text::Bold);
-    p1Val.setFillColor(sf::Color(244, 240, 232));
-    UI::centerText(p1Val, 397.5f, 374.f);
-    window.draw(p1Val);
+    sf::Text colP1;
+    colP1.setFont(font);
+    colP1.setString("PLAYER 1");
+    colP1.setCharacterSize(11);
+    colP1.setStyle(sf::Text::Bold);
+    colP1.setFillColor(sf::Color(208, 170, 92));
+    UI::centerText(colP1, tableX + 318.f, tableY + 19.f);
+    window.draw(colP1);
 
-    sf::Text p2Title;
-    p2Title.setFont(font);
-    p2Title.setString("Player 2");
-    p2Title.setCharacterSize(12);
-    p2Title.setFillColor(sf::Color(156, 150, 142));
-    UI::centerText(p2Title, 602.5f, 344.f);
-    window.draw(p2Title);
+    sf::Text colP2;
+    colP2.setFont(font);
+    colP2.setString("PLAYER 2");
+    colP2.setCharacterSize(11);
+    colP2.setStyle(sf::Text::Bold);
+    colP2.setFillColor(sf::Color(112, 172, 216));
+    UI::centerText(colP2, tableX + 428.f, tableY + 19.f);
+    window.draw(colP2);
 
-    std::stringstream ss2;
-    ss2 << scores[1];
-    sf::Text p2Val;
-    p2Val.setFont(font);
-    p2Val.setString(ss2.str());
-    p2Val.setCharacterSize(26);
-    p2Val.setStyle(sf::Text::Bold);
-    p2Val.setFillColor(sf::Color(244, 240, 232));
-    UI::centerText(p2Val, 602.5f, 374.f);
-    window.draw(p2Val);
+    const char* statLabels[4] = {
+        "Final Score",
+        "Balls Pocketed",
+        "Shots Taken",
+        "Fouls"
+    };
+    int p1Stats[4] = {
+        scores[0], ballsPocketed[0], shotsTaken[0], foulsCommitted[0]
+    };
+    int p2Stats[4] = {
+        scores[1], ballsPocketed[1], shotsTaken[1], foulsCommitted[1]
+    };
 
+    for (int i = 0; i < 4; i++)
+    {
+        float rowY = tableY + 38.f + i * 35.f;
+
+        sf::RectangleShape rowLine(sf::Vector2f(tableW - 28.f, 1.f));
+        rowLine.setPosition(tableX + 14.f, rowY);
+        rowLine.setFillColor(sf::Color(50, 47, 43));
+        window.draw(rowLine);
+
+        sf::Text lbl;
+        lbl.setFont(font);
+        lbl.setString(statLabels[i]);
+        lbl.setCharacterSize(13);
+        lbl.setFillColor(sf::Color(196, 190, 180));
+        lbl.setPosition(tableX + 20.f, rowY + 9.f);
+        window.draw(lbl);
+
+        std::stringstream v1;
+        v1 << p1Stats[i];
+        sf::Text t1;
+        t1.setFont(font);
+        t1.setString(v1.str());
+        t1.setCharacterSize(15);
+        t1.setStyle(sf::Text::Bold);
+        t1.setFillColor(sf::Color(244, 240, 232));
+        UI::centerText(t1, tableX + 318.f, rowY + 17.f);
+        window.draw(t1);
+
+        std::stringstream v2;
+        v2 << p2Stats[i];
+        sf::Text t2;
+        t2.setFont(font);
+        t2.setString(v2.str());
+        t2.setCharacterSize(15);
+        t2.setStyle(sf::Text::Bold);
+        t2.setFillColor(sf::Color(244, 240, 232));
+        UI::centerText(t2, tableX + 428.f, rowY + 17.f);
+        window.draw(t2);
+    }
+
+    // 3 Tombol aksi: Play Again, Scoreboard, Main Menu
     bool hoverPlay = playAgainBounds.contains(mousePos);
+    bool hoverScore = scoreboardBtnBounds.contains(mousePos);
     bool hoverMenu = backMenuBounds.contains(mousePos);
 
     UI::drawRoundedRect(
@@ -1609,7 +1759,7 @@ void Game::drawGameOverOverlay()
     sf::Text playAgainText;
     playAgainText.setFont(font);
     playAgainText.setString("Play Again");
-    playAgainText.setCharacterSize(15);
+    playAgainText.setCharacterSize(14);
     playAgainText.setStyle(sf::Text::Bold);
     playAgainText.setFillColor(sf::Color(248, 248, 246));
     UI::centerText(
@@ -1618,6 +1768,31 @@ void Game::drawGameOverOverlay()
         playAgainBounds.top + playAgainBounds.height / 2.f - 1.f
     );
     window.draw(playAgainText);
+
+    UI::drawRoundedRect(
+        window,
+        scoreboardBtnBounds.left, scoreboardBtnBounds.top,
+        scoreboardBtnBounds.width, scoreboardBtnBounds.height,
+        8.f,
+        hoverScore ? sf::Color(48, 45, 40) : sf::Color(36, 34, 31),
+        1.f,
+        hoverScore ? sf::Color(198, 162, 92) : sf::Color(86, 76, 58)
+    );
+
+    sf::Text scoreBtnText;
+    scoreBtnText.setFont(font);
+    scoreBtnText.setString("Scoreboard");
+    scoreBtnText.setCharacterSize(14);
+    scoreBtnText.setStyle(sf::Text::Bold);
+    scoreBtnText.setFillColor(
+        hoverScore ? sf::Color(235, 204, 132) : sf::Color(220, 214, 204)
+    );
+    UI::centerText(
+        scoreBtnText,
+        scoreboardBtnBounds.left + scoreboardBtnBounds.width / 2.f,
+        scoreboardBtnBounds.top + scoreboardBtnBounds.height / 2.f - 1.f
+    );
+    window.draw(scoreBtnText);
 
     UI::drawRoundedRect(
         window,
@@ -1632,7 +1807,7 @@ void Game::drawGameOverOverlay()
     sf::Text backMenuText;
     backMenuText.setFont(font);
     backMenuText.setString("Main Menu");
-    backMenuText.setCharacterSize(15);
+    backMenuText.setCharacterSize(14);
     backMenuText.setStyle(sf::Text::Bold);
     backMenuText.setFillColor(sf::Color(218, 212, 204));
     UI::centerText(
@@ -1641,6 +1816,254 @@ void Game::drawGameOverOverlay()
         backMenuBounds.top + backMenuBounds.height / 2.f - 1.f
     );
     window.draw(backMenuText);
+}
+
+void Game::drawScoreboardOverlay()
+{
+    sf::Vector2f mousePos = window.mapPixelToCoords(
+        sf::Mouse::getPosition(window)
+    );
+
+    sf::RectangleShape dim(sf::Vector2f(1000.f, 700.f));
+    dim.setFillColor(sf::Color(12, 11, 10, 205));
+    window.draw(dim);
+
+    // Panel utama Scoreboard
+    float cardX = 180.f;
+    float cardY = 108.f;
+    float cardW = 640.f;
+    float cardH = 484.f;
+
+    UI::drawRoundedRect(
+        window,
+        cardX, cardY, cardW, cardH, 10.f,
+        sf::Color(30, 28, 26),
+        1.5f,
+        sf::Color(198, 162, 92)
+    );
+
+    sf::Text kicker;
+    kicker.setFont(font);
+    kicker.setString("SESSION STANDINGS");
+    kicker.setCharacterSize(11);
+    kicker.setStyle(sf::Text::Bold);
+    kicker.setFillColor(sf::Color(198, 162, 92));
+    UI::centerText(kicker, 500.f, cardY + 26.f);
+    window.draw(kicker);
+
+    sf::Text title;
+    title.setFont(font);
+    title.setString("Scoreboard");
+    title.setCharacterSize(28);
+    title.setStyle(sf::Text::Bold);
+    title.setFillColor(sf::Color(244, 240, 232));
+    UI::centerText(title, 500.f, cardY + 56.f);
+    window.draw(title);
+
+    // 3 kotak ringkasan kemenangan sesi: Player 1, Draws, Player 2
+    float boxY = cardY + 86.f;
+    float boxW = 182.f;
+    float boxH = 74.f;
+
+    UI::drawRoundedRect(
+        window, cardX + 34.f, boxY, boxW, boxH, 8.f,
+        sf::Color(38, 36, 33), 1.f, sf::Color(208, 170, 92)
+    );
+    UI::drawRoundedRect(
+        window, cardX + 229.f, boxY, boxW, boxH, 8.f,
+        sf::Color(36, 34, 31), 1.f, sf::Color(62, 58, 54)
+    );
+    UI::drawRoundedRect(
+        window, cardX + 424.f, boxY, boxW, boxH, 8.f,
+        sf::Color(38, 36, 33), 1.f, sf::Color(112, 172, 216)
+    );
+
+    const char* sumLabels[3] = { "PLAYER 1 WINS", "DRAWS", "PLAYER 2 WINS" };
+    int sumValues[3] = { totalWins[0], totalDraws, totalWins[1] };
+    sf::Color sumColors[3] = {
+        sf::Color(208, 170, 92),
+        sf::Color(156, 150, 142),
+        sf::Color(112, 172, 216)
+    };
+    float sumCenters[3] = {
+        cardX + 34.f + boxW / 2.f,
+        cardX + 229.f + boxW / 2.f,
+        cardX + 424.f + boxW / 2.f
+    };
+
+    for (int i = 0; i < 3; i++)
+    {
+        sf::Text lbl;
+        lbl.setFont(font);
+        lbl.setString(sumLabels[i]);
+        lbl.setCharacterSize(11);
+        lbl.setStyle(sf::Text::Bold);
+        lbl.setFillColor(sumColors[i]);
+        UI::centerText(lbl, sumCenters[i], boxY + 21.f);
+        window.draw(lbl);
+
+        std::stringstream ss;
+        ss << sumValues[i];
+        sf::Text val;
+        val.setFont(font);
+        val.setString(ss.str());
+        val.setCharacterSize(26);
+        val.setStyle(sf::Text::Bold);
+        val.setFillColor(sf::Color(244, 240, 232));
+        UI::centerText(val, sumCenters[i], boxY + 49.f);
+        window.draw(val);
+    }
+
+    // Tabel riwayat pertandingan terbaru (maksimal 5 terakhir)
+    float histX = cardX + 34.f;
+    float histY = boxY + 92.f;
+    float histW = cardW - 68.f;
+    float histH = 220.f;
+
+    UI::drawRoundedRect(
+        window,
+        histX, histY, histW, histH, 8.f,
+        sf::Color(35, 33, 30),
+        1.f,
+        sf::Color(54, 51, 47)
+    );
+
+    sf::Text hCol1, hCol2, hCol3, hCol4;
+    hCol1.setFont(font); hCol1.setString("#");       hCol1.setCharacterSize(11); hCol1.setStyle(sf::Text::Bold); hCol1.setFillColor(sf::Color(145, 140, 132)); hCol1.setPosition(histX + 16.f, histY + 11.f);
+    hCol2.setFont(font); hCol2.setString("MODE");    hCol2.setCharacterSize(11); hCol2.setStyle(sf::Text::Bold); hCol2.setFillColor(sf::Color(145, 140, 132)); hCol2.setPosition(histX + 52.f, histY + 11.f);
+    hCol3.setFont(font); hCol3.setString("WINNER");  hCol3.setCharacterSize(11); hCol3.setStyle(sf::Text::Bold); hCol3.setFillColor(sf::Color(145, 140, 132)); hCol3.setPosition(histX + 204.f, histY + 11.f);
+    hCol4.setFont(font); hCol4.setString("SCORE");   hCol4.setCharacterSize(11); hCol4.setStyle(sf::Text::Bold); hCol4.setFillColor(sf::Color(145, 140, 132)); hCol4.setPosition(histX + 318.f, histY + 11.f);
+
+    sf::Text hCol5;
+    hCol5.setFont(font); hCol5.setString("NOTE");    hCol5.setCharacterSize(11); hCol5.setStyle(sf::Text::Bold); hCol5.setFillColor(sf::Color(145, 140, 132)); hCol5.setPosition(histX + 392.f, histY + 11.f);
+
+    window.draw(hCol1);
+    window.draw(hCol2);
+    window.draw(hCol3);
+    window.draw(hCol4);
+    window.draw(hCol5);
+
+    if (matchHistory.empty())
+    {
+        sf::RectangleShape sep(sf::Vector2f(histW - 24.f, 1.f));
+        sep.setPosition(histX + 12.f, histY + 34.f);
+        sep.setFillColor(sf::Color(50, 47, 43));
+        window.draw(sep);
+
+        sf::Text emptyMsg;
+        emptyMsg.setFont(font);
+        emptyMsg.setString("No completed matches yet. Finish a match to record results.");
+        emptyMsg.setCharacterSize(13);
+        emptyMsg.setFillColor(sf::Color(135, 130, 122));
+        UI::centerText(emptyMsg, histX + histW / 2.f, histY + 122.f);
+        window.draw(emptyMsg);
+    }
+    else
+    {
+        int total = static_cast<int>(matchHistory.size());
+        int shown = (total > 5) ? 5 : total;
+
+        for (int i = 0; i < shown; i++)
+        {
+            // Tampilkan dari pertandingan paling baru
+            int idx = total - 1 - i;
+            const MatchRecord& rec = matchHistory[idx];
+            float rowY = histY + 34.f + i * 36.f;
+
+            sf::RectangleShape rowLine(sf::Vector2f(histW - 24.f, 1.f));
+            rowLine.setPosition(histX + 12.f, rowY);
+            rowLine.setFillColor(sf::Color(50, 47, 43));
+            window.draw(rowLine);
+
+            std::stringstream numStr;
+            numStr << (idx + 1);
+            sf::Text c1;
+            c1.setFont(font);
+            c1.setString(numStr.str());
+            c1.setCharacterSize(12);
+            c1.setFillColor(sf::Color(150, 145, 138));
+            c1.setPosition(histX + 16.f, rowY + 10.f);
+            window.draw(c1);
+
+            sf::Text c2;
+            c2.setFont(font);
+            c2.setString(rec.mode);
+            c2.setCharacterSize(12);
+            c2.setStyle(sf::Text::Bold);
+            c2.setFillColor(sf::Color(225, 220, 212));
+            c2.setPosition(histX + 52.f, rowY + 10.f);
+            window.draw(c2);
+
+            sf::Text c3;
+            c3.setFont(font);
+            c3.setString(rec.winnerLabel);
+            c3.setCharacterSize(12);
+            c3.setStyle(sf::Text::Bold);
+            if (rec.winnerLabel == "Player 1") c3.setFillColor(sf::Color(208, 170, 92));
+            else if (rec.winnerLabel == "Player 2") c3.setFillColor(sf::Color(112, 172, 216));
+            else c3.setFillColor(sf::Color(175, 170, 162));
+            c3.setPosition(histX + 204.f, rowY + 10.f);
+            window.draw(c3);
+
+            std::stringstream scoreStr;
+            scoreStr << rec.scoreP1 << " - " << rec.scoreP2;
+            sf::Text c4;
+            c4.setFont(font);
+            c4.setString(scoreStr.str());
+            c4.setCharacterSize(12);
+            c4.setStyle(sf::Text::Bold);
+            c4.setFillColor(sf::Color(240, 236, 228));
+            c4.setPosition(histX + 318.f, rowY + 10.f);
+            window.draw(c4);
+
+            std::string shortNote = rec.reason;
+            if (shortNote.length() > 26)
+            {
+                shortNote = shortNote.substr(0, 23) + "...";
+            }
+            sf::Text c5;
+            c5.setFont(font);
+            c5.setString(shortNote);
+            c5.setCharacterSize(11);
+            c5.setFillColor(sf::Color(145, 140, 132));
+            c5.setPosition(histX + 392.f, rowY + 11.f);
+            window.draw(c5);
+        }
+    }
+
+    // Tombol Close
+    bool hoverClose = closeScoreboardBounds.contains(mousePos);
+
+    UI::drawRoundedRect(
+        window,
+        closeScoreboardBounds.left, closeScoreboardBounds.top,
+        closeScoreboardBounds.width, closeScoreboardBounds.height,
+        8.f,
+        hoverClose ? sf::Color(50, 47, 43) : sf::Color(36, 34, 31),
+        1.f,
+        hoverClose ? sf::Color(198, 162, 92) : sf::Color(70, 66, 61)
+    );
+
+    sf::Text closeText;
+    closeText.setFont(font);
+    closeText.setString("Close");
+    closeText.setCharacterSize(14);
+    closeText.setStyle(sf::Text::Bold);
+    closeText.setFillColor(sf::Color(232, 228, 220));
+    UI::centerText(
+        closeText,
+        closeScoreboardBounds.left + closeScoreboardBounds.width / 2.f,
+        closeScoreboardBounds.top + closeScoreboardBounds.height / 2.f - 1.f
+    );
+    window.draw(closeText);
+
+    sf::Text closeHint;
+    closeHint.setFont(font);
+    closeHint.setString("Press TAB or ESC to close");
+    closeHint.setCharacterSize(11);
+    closeHint.setFillColor(sf::Color(118, 114, 108));
+    UI::centerText(closeHint, 500.f, cardY + cardH - 14.f);
+    window.draw(closeHint);
 }
 
 void Game::render()
@@ -1674,6 +2097,11 @@ void Game::render()
         {
             drawGameOverOverlay();
         }
+    }
+
+    if (showScoreboard)
+    {
+        drawScoreboardOverlay();
     }
 
     window.display();
@@ -1781,9 +2209,16 @@ void Game::resetGame()
 {
     scores[0] = 0;
     scores[1] = 0;
+    shotsTaken[0] = 0;
+    shotsTaken[1] = 0;
+    ballsPocketed[0] = 0;
+    ballsPocketed[1] = 0;
+    foulsCommitted[0] = 0;
+    foulsCommitted[1] = 0;
 
     currentPlayer = 0;
     winner = -1;
+    showScoreboard = false;
 
     playerGroup[0] = 0;
     playerGroup[1] = 0;

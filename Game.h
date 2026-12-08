@@ -20,6 +20,15 @@ private:
         GAME_OVER
     };
 
+    struct MatchRecord
+    {
+        std::string mode;
+        std::string winnerLabel;
+        int scoreP1;
+        int scoreP2;
+        std::string reason;
+    };
+
     sf::RenderWindow window;
     sf::Font font;
 
@@ -42,8 +51,17 @@ private:
     sf::Vector2f aimPosition;
 
     int scores[2];
+    int shotsTaken[2];
+    int ballsPocketed[2];
+    int foulsCommitted[2];
     int currentPlayer;
     int winner;
+
+    // Statistik Scoreboard selama sesi permainan
+    int totalWins[2];
+    int totalDraws;
+    std::vector<MatchRecord> matchHistory;
+    bool showScoreboard;
 
     // 8-Ball: 0 = belum ditentukan (open), 1 = Solids (1-7), 2 = Stripes (9-15)
     int playerGroup[2];
@@ -62,11 +80,14 @@ private:
     std::string winReason;
 
     sf::FloatRect playAgainBounds;
+    sf::FloatRect scoreboardBtnBounds;
     sf::FloatRect backMenuBounds;
+    sf::FloatRect closeScoreboardBounds;
 
     void createBalls();
     void resetGame();
     void spotBall(int ballNumber);
+    void recordMatchResult(int matchWinner, const std::string& reason);
 
     void processInput();
     void update(float deltaTime);
@@ -105,6 +126,7 @@ private:
     void drawAimingGuide();
     void drawCueBallPreview();
     void drawGameOverOverlay();
+    void drawScoreboardOverlay();
 
 public:
     Game();

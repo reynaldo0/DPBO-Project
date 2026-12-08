@@ -23,10 +23,12 @@ Menu::Menu(sf::Font& gameFont)
     }
 
     // Tombol aksi di kolom kiri
-    playBounds = sf::FloatRect(78.f, 456.f, 204.f, 48.f);
-    exitBounds = sf::FloatRect(296.f, 456.f, 114.f, 48.f);
+    playBounds = sf::FloatRect(78.f, 434.f, 332.f, 48.f);
+    scoreboardBounds = sf::FloatRect(78.f, 496.f, 200.f, 44.f);
+    exitBounds = sf::FloatRect(292.f, 496.f, 118.f, 44.f);
 
     playHovered = false;
+    scoreboardHovered = false;
     exitHovered = false;
     hoveredMode = -1;
 }
@@ -39,6 +41,7 @@ GameMode Menu::getSelectedMode() const
 void Menu::updateHover(sf::Vector2f mousePosition)
 {
     playHovered = playBounds.contains(mousePosition);
+    scoreboardHovered = scoreboardBounds.contains(mousePosition);
     exitHovered = exitBounds.contains(mousePosition);
     hoveredMode = -1;
 
@@ -276,6 +279,36 @@ void Menu::draw(
     );
     window.draw(playText);
 
+    // Tombol Scoreboard (matte dengan border kuningan saat hover)
+    sf::Color scoreFill = scoreboardHovered
+        ? sf::Color(46, 43, 39)
+        : sf::Color(34, 32, 30);
+
+    UI::drawRoundedRect(
+        window,
+        scoreboardBounds.left, scoreboardBounds.top,
+        scoreboardBounds.width, scoreboardBounds.height,
+        8.f,
+        scoreFill,
+        1.f,
+        scoreboardHovered ? sf::Color(198, 162, 92) : sf::Color(66, 62, 57)
+    );
+
+    sf::Text scoreText;
+    scoreText.setFont(font);
+    scoreText.setString("Scoreboard");
+    scoreText.setCharacterSize(15);
+    scoreText.setStyle(sf::Text::Bold);
+    scoreText.setFillColor(
+        scoreboardHovered ? sf::Color(235, 204, 132) : sf::Color(218, 212, 204)
+    );
+    UI::centerText(
+        scoreText,
+        scoreboardBounds.left + scoreboardBounds.width / 2.f,
+        scoreboardBounds.top + scoreboardBounds.height / 2.f - 1.f
+    );
+    window.draw(scoreText);
+
     // Tombol Exit (sederhana dan bersih)
     sf::Color exitFill = exitHovered
         ? sf::Color(54, 46, 44)
@@ -336,6 +369,11 @@ int Menu::handleClick(sf::Vector2f mousePosition)
     if (exitBounds.contains(mousePosition))
     {
         return 2;
+    }
+
+    if (scoreboardBounds.contains(mousePosition))
+    {
+        return 3;
     }
 
     return 0;

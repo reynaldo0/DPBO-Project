@@ -11,11 +11,13 @@ private:
 
     sf::FloatRect modeBounds[4];
     sf::FloatRect playBounds;
+    sf::FloatRect scoreboardBounds;
     sf::FloatRect exitBounds;
 
     GameMode selectedMode;
 
     bool playHovered;
+    bool scoreboardHovered;
     bool exitHovered;
     int hoveredMode;
 
