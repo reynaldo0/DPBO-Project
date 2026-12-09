@@ -101,8 +101,23 @@ void Game::processInput()
         }
 
         if (event.type == sf::Event::KeyPressed &&
+            event.key.code == sf::Keyboard::M)
+        {
+            sound.toggleMute();
+            continue;
+        }
+
+        if (event.type == sf::Event::KeyPressed &&
+            event.key.code == sf::Keyboard::B)
+        {
+            sound.toggleMusic();
+            continue;
+        }
+
+        if (event.type == sf::Event::KeyPressed &&
             event.key.code == sf::Keyboard::Tab)
         {
+            sound.playClick();
             showScoreboard = !showScoreboard;
             if (showScoreboard) aiming = false;
             continue;
@@ -120,6 +135,7 @@ void Game::processInput()
             {
                 if (closeScoreboardBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     showScoreboard = false;
                 }
                 continue;
@@ -127,10 +143,17 @@ void Game::processInput()
 
             if (state == MENU)
             {
+                GameMode prevMode = menu.getSelectedMode();
                 int result = menu.handleClick(mousePosition);
+
+                if (menu.getSelectedMode() != prevMode)
+                {
+                    sound.playClick();
+                }
 
                 if (result == 1)
                 {
+                    sound.playClick();
                     currentMode = menu.getSelectedMode();
                     resetGame();
                 }
@@ -140,6 +163,7 @@ void Game::processInput()
                 }
                 else if (result == 3)
                 {
+                    sound.playClick();
                     showScoreboard = true;
                 }
             }
@@ -147,14 +171,17 @@ void Game::processInput()
             {
                 if (resumeBtnBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     state = PLAYING;
                 }
                 else if (pauseRestartBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     resetGame();
                 }
                 else if (pauseMenuBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     state = MENU;
                     aiming = false;
                 }
@@ -163,14 +190,17 @@ void Game::processInput()
             {
                 if (playAgainBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     resetGame();
                 }
                 else if (scoreboardBtnBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     showScoreboard = true;
                 }
                 else if (backMenuBounds.contains(mousePosition))
                 {
+                    sound.playClick();
                     resetGame();
                     state = MENU;
                 }
@@ -208,6 +238,7 @@ void Game::processInput()
                                     float dy = mousePosition.y - pocketY[row];
                                     if (std::sqrt(dx * dx + dy * dy) < 28.f)
                                     {
+                                        sound.playClick();
                                         calledPocket = row * 3 + col;
                                         lastNotice = "Called Pocket: " + getPocketName(calledPocket);
                                         clickedPocket = true;
@@ -264,6 +295,7 @@ void Game::processInput()
                         (dy / distance) * power
                     );
 
+                    sound.playCueHit(power / 900.f);
                     shotsTaken[currentPlayer]++;
                     shotInProgress = true;
                     foulThisTurn = false;
@@ -378,6 +410,8 @@ void Game::checkCollisions()
 
                 if (relativeVelocity > 0.f)
                 {
+                    sound.playBallHit(relativeVelocity);
+
                     float impulse = relativeVelocity;
 
                     balls[i].setVelocity(
@@ -425,6 +459,7 @@ void Game::checkPockets()
             if (i == 0)
             {
                 // Bola putih masuk pocket: foul
+                sound.playFoul();
                 foulThisTurn = true;
                 placingCueBall = true;
                 balls[i].setPosition(250.f, 340.f);
@@ -433,6 +468,7 @@ void Game::checkPockets()
             }
             else
             {
+                sound.playPocket();
                 int num = balls[i].getNumber();
                 pocketedThisTurn.push_back(num);
 
@@ -468,22 +504,26 @@ void Game::checkTableBounds()
 
         if (pos.x < left)
         {
+            sound.playRailHit(std::abs(vel.x));
             balls[i].setPosition(left, pos.y);
             balls[i].setVelocity(std::abs(vel.x), vel.y);
         }
         else if (pos.x > right)
         {
+            sound.playRailHit(std::abs(vel.x));
             balls[i].setPosition(right, pos.y);
             balls[i].setVelocity(-std::abs(vel.x), vel.y);
         }
 
         if (pos.y < top)
         {
+            sound.playRailHit(std::abs(vel.y));
             balls[i].setPosition(pos.x, top);
             balls[i].setVelocity(balls[i].getVelocity().x, std::abs(vel.y));
         }
         else if (pos.y > bottom)
         {
+            sound.playRailHit(std::abs(vel.y));
             balls[i].setPosition(pos.x, bottom);
             balls[i].setVelocity(balls[i].getVelocity().x, -std::abs(vel.y));
         }
@@ -631,6 +671,8 @@ void Game::spotBall(int ballNumber)
 
 void Game::recordMatchResult(int matchWinner, const std::string& reason)
 {
+    sound.playWin();
+
     winner = matchWinner;
     winReason = reason;
     state = GAME_OVER;
@@ -1325,9 +1367,11 @@ void Game::drawHUD()
     bottomDivider.setFillColor(sf::Color(50, 47, 43));
     window.draw(bottomDivider);
 
+    std::string sfxLabel = sound.isMuted() ? "M: SFX OFF" : "M: SFX ON";
+    std::string bgmLabel = sound.isMusicMuted() ? "B: BGM OFF" : "B: BGM ON";
     std::string hintStr = (currentMode == MODE_10BALL)
-        ? "Drag: Shoot  |  Click Pocket: Call  |  TAB: Scoreboard  |  R: Restart  |  ESC: Pause"
-        : "Drag: Aim & Shoot   |   TAB: Scoreboard   |   R: Restart   |   ESC: Pause";
+        ? ("Drag: Shoot | Click Pocket: Call | " + sfxLabel + " | " + bgmLabel + " | ESC: Pause")
+        : ("Drag: Shoot | TAB: Score | " + sfxLabel + " | " + bgmLabel + " | R: Restart | ESC: Pause");
 
     sf::Text hintText;
     hintText.setFont(font);

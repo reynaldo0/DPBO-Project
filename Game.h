@@ -6,6 +6,7 @@
 #include <string>
 
 #include "UIHelper.h"
+#include "SoundManager.h"
 #include "Table.h"
 #include "Menu.h"
 #include "Ball.h"
@@ -35,6 +36,7 @@ private:
 
     Table table;
     Menu menu;
+    SoundManager sound;
 
     GameState state;
     GameMode currentMode;
