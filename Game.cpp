@@ -53,6 +53,10 @@ Game::Game()
     backMenuBounds = sf::FloatRect(590.f, 496.f, 154.f, 44.f);
     closeScoreboardBounds = sf::FloatRect(425.f, 524.f, 150.f, 42.f);
 
+    resumeBtnBounds = sf::FloatRect(356.f, 304.f, 288.f, 46.f);
+    pauseRestartBounds = sf::FloatRect(356.f, 362.f, 288.f, 44.f);
+    pauseMenuBounds = sf::FloatRect(356.f, 418.f, 288.f, 44.f);
+
     window.setFramerateLimit(60);
 
     // Gunakan font modern Segoe UI, fallback ke Arial jika tidak ada
@@ -139,6 +143,22 @@ void Game::processInput()
                     showScoreboard = true;
                 }
             }
+            else if (state == PAUSED)
+            {
+                if (resumeBtnBounds.contains(mousePosition))
+                {
+                    state = PLAYING;
+                }
+                else if (pauseRestartBounds.contains(mousePosition))
+                {
+                    resetGame();
+                }
+                else if (pauseMenuBounds.contains(mousePosition))
+                {
+                    state = MENU;
+                    aiming = false;
+                }
+            }
             else if (state == GAME_OVER)
             {
                 if (playAgainBounds.contains(mousePosition))
@@ -210,7 +230,8 @@ void Game::processInput()
         if (event.type == sf::Event::KeyPressed &&
             event.key.code == sf::Keyboard::R)
         {
-            if (state == PLAYING || state == GAME_OVER)
+            if (!showScoreboard &&
+                (state == PLAYING || state == PAUSED || state == GAME_OVER))
             {
                 resetGame();
             }
@@ -269,7 +290,16 @@ void Game::processInput()
             {
                 showScoreboard = false;
             }
-            else if (state == PLAYING || state == GAME_OVER)
+            else if (state == PLAYING)
+            {
+                state = PAUSED;
+                aiming = false;
+            }
+            else if (state == PAUSED)
+            {
+                state = PLAYING;
+            }
+            else if (state == GAME_OVER)
             {
                 state = MENU;
                 aiming = false;
@@ -1296,8 +1326,8 @@ void Game::drawHUD()
     window.draw(bottomDivider);
 
     std::string hintStr = (currentMode == MODE_10BALL)
-        ? "Drag: Shoot  |  Click Pocket: Call  |  TAB: Scoreboard  |  R: Restart  |  ESC: Menu"
-        : "Drag: Aim & Shoot   |   TAB: Scoreboard   |   R: Restart   |   ESC: Menu";
+        ? "Drag: Shoot  |  Click Pocket: Call  |  TAB: Scoreboard  |  R: Restart  |  ESC: Pause"
+        : "Drag: Aim & Shoot   |   TAB: Scoreboard   |   R: Restart   |   ESC: Pause";
 
     sf::Text hintText;
     hintText.setFont(font);
@@ -1582,6 +1612,138 @@ void Game::drawCueBallPreview()
         valid ? sf::Color(65, 225, 145) : sf::Color(238, 76, 82)
     );
     window.draw(preview);
+}
+
+void Game::drawPauseOverlay()
+{
+    sf::Vector2f mousePos = window.mapPixelToCoords(
+        sf::Mouse::getPosition(window)
+    );
+
+    sf::RectangleShape dim(sf::Vector2f(1000.f, 700.f));
+    dim.setFillColor(sf::Color(12, 11, 10, 190));
+    window.draw(dim);
+
+    // Kartu menu jeda (Pause) bergaya matte clubhouse
+    UI::drawRoundedRect(
+        window,
+        320.f, 198.f, 360.f, 304.f, 10.f,
+        sf::Color(30, 28, 26),
+        1.5f,
+        sf::Color(198, 162, 92)
+    );
+
+    sf::Text kicker;
+    kicker.setFont(font);
+    kicker.setString(getModeName());
+    kicker.setCharacterSize(11);
+    kicker.setStyle(sf::Text::Bold);
+    kicker.setFillColor(sf::Color(198, 162, 92));
+    UI::centerText(kicker, 500.f, 226.f);
+    window.draw(kicker);
+
+    sf::Text title;
+    title.setFont(font);
+    title.setString("Game Paused");
+    title.setCharacterSize(28);
+    title.setStyle(sf::Text::Bold);
+    title.setFillColor(sf::Color(244, 240, 232));
+    UI::centerText(title, 500.f, 256.f);
+    window.draw(title);
+
+    sf::Text sub;
+    sub.setFont(font);
+    sub.setString("Continue playing or return to main menu?");
+    sub.setCharacterSize(12);
+    sub.setFillColor(sf::Color(150, 145, 138));
+    UI::centerText(sub, 500.f, 284.f);
+    window.draw(sub);
+
+    bool hoverResume = resumeBtnBounds.contains(mousePos);
+    bool hoverRestart = pauseRestartBounds.contains(mousePos);
+    bool hoverMenu = pauseMenuBounds.contains(mousePos);
+
+    // Tombol Resume Match (hijau kain meja biliar)
+    UI::drawRoundedRect(
+        window,
+        resumeBtnBounds.left, resumeBtnBounds.top,
+        resumeBtnBounds.width, resumeBtnBounds.height,
+        8.f,
+        hoverResume ? sf::Color(36, 134, 88) : sf::Color(28, 112, 74),
+        1.f,
+        sf::Color(68, 162, 115)
+    );
+
+    sf::Text resumeText;
+    resumeText.setFont(font);
+    resumeText.setString("Resume Match");
+    resumeText.setCharacterSize(15);
+    resumeText.setStyle(sf::Text::Bold);
+    resumeText.setFillColor(sf::Color(248, 248, 246));
+    UI::centerText(
+        resumeText,
+        resumeBtnBounds.left + resumeBtnBounds.width / 2.f,
+        resumeBtnBounds.top + resumeBtnBounds.height / 2.f - 1.f
+    );
+    window.draw(resumeText);
+
+    // Tombol Restart Match
+    UI::drawRoundedRect(
+        window,
+        pauseRestartBounds.left, pauseRestartBounds.top,
+        pauseRestartBounds.width, pauseRestartBounds.height,
+        8.f,
+        hoverRestart ? sf::Color(48, 45, 40) : sf::Color(36, 34, 31),
+        1.f,
+        hoverRestart ? sf::Color(198, 162, 92) : sf::Color(68, 64, 59)
+    );
+
+    sf::Text restartText;
+    restartText.setFont(font);
+    restartText.setString("Restart Match");
+    restartText.setCharacterSize(14);
+    restartText.setStyle(sf::Text::Bold);
+    restartText.setFillColor(
+        hoverRestart ? sf::Color(235, 204, 132) : sf::Color(220, 214, 204)
+    );
+    UI::centerText(
+        restartText,
+        pauseRestartBounds.left + pauseRestartBounds.width / 2.f,
+        pauseRestartBounds.top + pauseRestartBounds.height / 2.f - 1.f
+    );
+    window.draw(restartText);
+
+    // Tombol Main Menu
+    UI::drawRoundedRect(
+        window,
+        pauseMenuBounds.left, pauseMenuBounds.top,
+        pauseMenuBounds.width, pauseMenuBounds.height,
+        8.f,
+        hoverMenu ? sf::Color(56, 46, 44) : sf::Color(36, 34, 31),
+        1.f,
+        hoverMenu ? sf::Color(156, 92, 88) : sf::Color(68, 64, 59)
+    );
+
+    sf::Text menuText;
+    menuText.setFont(font);
+    menuText.setString("Back to Main Menu");
+    menuText.setCharacterSize(14);
+    menuText.setStyle(sf::Text::Bold);
+    menuText.setFillColor(sf::Color(218, 212, 204));
+    UI::centerText(
+        menuText,
+        pauseMenuBounds.left + pauseMenuBounds.width / 2.f,
+        pauseMenuBounds.top + pauseMenuBounds.height / 2.f - 1.f
+    );
+    window.draw(menuText);
+
+    sf::Text escHint;
+    escHint.setFont(font);
+    escHint.setString("Press ESC again to resume");
+    escHint.setCharacterSize(11);
+    escHint.setFillColor(sf::Color(118, 114, 108));
+    UI::centerText(escHint, 500.f, 482.f);
+    window.draw(escHint);
 }
 
 void Game::drawGameOverOverlay()
@@ -2077,7 +2239,7 @@ void Game::render()
         );
         menu.draw(window, mousePosition);
     }
-    else if (state == PLAYING || state == GAME_OVER)
+    else if (state == PLAYING || state == PAUSED || state == GAME_OVER)
     {
         table.draw(window);
         drawCalledPocket();
@@ -2093,7 +2255,11 @@ void Game::render()
         drawAimingGuide();
         drawHUD();
 
-        if (state == GAME_OVER)
+        if (state == PAUSED)
+        {
+            drawPauseOverlay();
+        }
+        else if (state == GAME_OVER)
         {
             drawGameOverOverlay();
         }

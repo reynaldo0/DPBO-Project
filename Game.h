@@ -17,6 +17,7 @@ private:
     {
         MENU,
         PLAYING,
+        PAUSED,
         GAME_OVER
     };
 
@@ -83,6 +84,9 @@ private:
     sf::FloatRect scoreboardBtnBounds;
     sf::FloatRect backMenuBounds;
     sf::FloatRect closeScoreboardBounds;
+    sf::FloatRect resumeBtnBounds;
+    sf::FloatRect pauseRestartBounds;
+    sf::FloatRect pauseMenuBounds;
 
     void createBalls();
     void resetGame();
@@ -125,6 +129,7 @@ private:
     void drawCalledPocket();
     void drawAimingGuide();
     void drawCueBallPreview();
+    void drawPauseOverlay();
     void drawGameOverOverlay();
     void drawScoreboardOverlay();
 
